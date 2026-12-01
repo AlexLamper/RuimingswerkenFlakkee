@@ -21,7 +21,7 @@ import type { AvailabilityStatus, PlanningPerson } from "@/data/planning";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// Vercel Cron (zie vercel.json). Elke run bekijkt welke meldingen nu aan de
+// Elk uur aangeroepen door GitHub Actions (.github/workflows/planning-push.yml). Elke run bekijkt welke meldingen nu aan de
 // beurt zijn; het verzendlog voorkomt dubbele meldingen, dus vaker draaien
 // kan geen kwaad. Tijden in Europe/Amsterdam:
 // - vanaf 18:00: beschikbaarheid leeg (max 1x per persoon per dag) en
