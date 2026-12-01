@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
-import { hasPlanningAccess } from "@/lib/planning-auth";
+import { NextResponse, after } from "next/server";
+import { hasPlanningAccess, planningActor } from "@/lib/planning-auth";
 import { isDatabaseConfigured } from "@/lib/mongodb";
 import {
   badRequest,
@@ -20,6 +20,8 @@ import {
   isPlanningPerson,
   planningPeople,
 } from "@/data/planning";
+import { notifyPeople } from "@/lib/planning-push";
+import { assignedMessage, changedMessage, diffItem } from "@/lib/planning-notify";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -31,9 +33,25 @@ async function readJson(request: Request): Promise<unknown | undefined> {
   }
 }
 
-// PUT /api/planning/items/:id — item volledig bijwerken.
-// Antwoorden van mensen die niet meer uitgenodigd zijn worden gewist; de
-// overige antwoorden blijven staan.
+// GET /api/planning/items/:id - één item (voor de app, bijv. na tik op een melding).
+export async function GET(_request: Request, { params }: Context) {
+  if (!(await hasPlanningAccess())) return unauthorized();
+  const _id = toObjectId((await params).id);
+  if (!_id) return notFound();
+  if (!isDatabaseConfigured()) return databaseUnavailable();
+  try {
+    const doc = await (await itemsCollection()).findOne({ _id });
+    if (!doc) return notFound("Dit item bestaat niet meer.");
+    return NextResponse.json({ item: toPlanningItem(doc) });
+  } catch (error) {
+    console.error("Planning-item ophalen mislukt:", error);
+    return serverError("Ophalen uit de database mislukt. Probeer het opnieuw.");
+  }
+}
+
+// PUT /api/planning/items/:id - item volledig bijwerken.
+// Antwoorden van mensen die niet meer ingedeeld of uitgenodigd zijn worden
+// gewist; de overige antwoorden blijven staan.
 export async function PUT(request: Request, { params }: Context) {
   if (!(await hasPlanningAccess())) return unauthorized();
 
@@ -46,44 +64,84 @@ export async function PUT(request: Request, { params }: Context) {
   if (!parsed.ok) return badRequest(parsed.error);
   if (!isDatabaseConfigured()) return databaseUnavailable();
 
-  const { input } = parsed;
-  const { set, unset } = toUpdate(input);
-  if (input.kind === "klus") {
-    unset.responses = "";
-  } else {
-    for (const name of planningPeople) {
-      if (!input.people.includes(name)) unset[`responses.${name}`] = "";
-    }
+  const { input, keep } = parsed;
+  const { set, unset } = toUpdate(input, keep);
+  for (const name of planningPeople) {
+    if (!input.people.includes(name)) unset[`responses.${name}`] = "";
   }
+  if (input.kind === "klus") unset.reminder = "";
 
   try {
-    const doc = await (await itemsCollection()).findOneAndUpdate(
+    const collection = await itemsCollection();
+    const before = await collection.findOne({ _id });
+    if (!before) return notFound("Dit item bestaat niet meer.");
+    const doc = await collection.findOneAndUpdate(
       { _id },
       Object.keys(unset).length ? { $set: set, $unset: unset } : { $set: set },
       { returnDocument: "after" }
     );
     if (!doc) return notFound("Dit item bestaat niet meer.");
-    return NextResponse.json({ item: toPlanningItem(doc) });
+    const item = toPlanningItem(doc);
+    const actor = await planningActor();
+    after(async () => {
+      const change = diffItem(toPlanningItem(before), item, actor);
+      if (change.assigned.length) {
+        await notifyPeople(change.assigned, assignedMessage(item, actor), {
+          setting: "notifyNew",
+          kind: "nieuw",
+        });
+      }
+      if (change.changed.length) {
+        await notifyPeople(change.changed, changedMessage(item, actor, change.what), {
+          setting: "notifyChanges",
+          kind: "wijziging",
+        });
+      }
+    });
+    return NextResponse.json({ item });
   } catch (error) {
     console.error("Planning-item bijwerken mislukt:", error);
     return serverError("Opslaan in de database mislukt. Probeer het opnieuw.");
   }
 }
 
-// PATCH /api/planning/items/:id — eigen aanwezigheid bij een afspraak.
-// Body: { person, response: "ja" | "misschien" | "nee" | null }
-// Alleen het antwoord van deze persoon wordt aangepast, zodat antwoorden van
-// collega's die tegelijk reageren niet worden overschreven.
+// PATCH /api/planning/items/:id
+// - { person, response: "ja" | "misschien" | "nee" | null }: eigen reactie op
+//   een klus of afspraak. Alleen het antwoord van deze persoon wordt aangepast,
+//   zodat antwoorden van collega's die tegelijk reageren blijven staan.
+// - { done: true | false }: klus afgerond (of weer open).
 export async function PATCH(request: Request, { params }: Context) {
   if (!(await hasPlanningAccess())) return unauthorized();
 
   const _id = toObjectId((await params).id);
   if (!_id) return notFound();
 
-  const { person, response } = ((await readJson(request)) ?? {}) as {
+  const body = ((await readJson(request)) ?? {}) as {
     person?: unknown;
     response?: unknown;
+    done?: unknown;
   };
+
+  if (typeof body.done === "boolean") {
+    if (!isDatabaseConfigured()) return databaseUnavailable();
+    try {
+      const update = body.done
+        ? { $set: { done: true, doneAt: new Date().toISOString(), updatedAt: new Date() } }
+        : { $unset: { done: "" as const, doneAt: "" as const }, $set: { updatedAt: new Date() } };
+      const doc = await (await itemsCollection()).findOneAndUpdate(
+        { _id, kind: "klus" },
+        update,
+        { returnDocument: "after" }
+      );
+      if (!doc) return notFound("Deze klus bestaat niet meer.");
+      return NextResponse.json({ ok: true, item: toPlanningItem(doc) });
+    } catch (error) {
+      console.error("Afronden opslaan mislukt:", error);
+      return serverError("Opslaan in de database mislukt. Probeer het opnieuw.");
+    }
+  }
+
+  const { person, response } = body;
   if (
     !isPlanningPerson(person) ||
     (response !== null && !isAttendanceResponse(response))
@@ -95,13 +153,13 @@ export async function PATCH(request: Request, { params }: Context) {
   const field = `responses.${person}`;
   try {
     const result = await (await itemsCollection()).updateOne(
-      { _id, kind: "afspraak", people: person },
+      { _id, people: person },
       response === null
         ? { $unset: { [field]: "" }, $set: { updatedAt: new Date() } }
         : { $set: { [field]: response, updatedAt: new Date() } }
     );
     if (result.matchedCount === 0) {
-      return notFound("Deze afspraak bestaat niet meer of je bent niet uitgenodigd.");
+      return notFound("Dit item bestaat niet meer of je bent niet ingedeeld.");
     }
     return NextResponse.json({ ok: true });
   } catch (error) {

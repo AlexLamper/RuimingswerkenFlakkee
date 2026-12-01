@@ -130,7 +130,7 @@ export function PlanningOverview({
           ]
             .filter(Boolean)
             .join(" en ")}{" "}
-          — zie de tabjes Klussen en Afspraken.
+          - zie de tabjes Klussen en Afspraken.
         </p>
       )}
     </div>

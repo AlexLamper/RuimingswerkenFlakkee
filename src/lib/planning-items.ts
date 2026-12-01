@@ -4,6 +4,7 @@ import { DATE_RE, TIME_RE } from "@/lib/planning-api";
 import {
   isPlanningItemKind,
   isPlanningPerson,
+  isPlanningReminder,
   planningPeople,
   type AttendanceResponse,
   type PlanningItem,
@@ -49,6 +50,11 @@ export function toPlanningItem(doc: WithId<PlanningItemDoc>): PlanningItem {
       (doc.people ?? []).filter(isPlanningPerson)
     ),
     notes: doc.notes,
+    clientPhone: doc.clientPhone,
+    reminder: doc.reminder,
+    done: doc.done || undefined,
+    doneAt: doc.doneAt,
+    createdBy: doc.createdBy,
   };
 }
 
@@ -74,7 +80,9 @@ function isValidDate(value: string): boolean {
 // ongeldige invoer, anders de opgeschoonde velden.
 export function parseItemInput(
   body: unknown
-): { ok: true; input: PlanningItemInput } | { ok: false; error: string } {
+):
+  | { ok: true; input: PlanningItemInput; keep: (keyof PlanningItemInput)[] }
+  | { ok: false; error: string } {
   const raw = (body ?? {}) as Record<string, unknown>;
 
   if (!isPlanningItemKind(raw.kind)) {
@@ -92,6 +100,27 @@ export function parseItemInput(
   if (!client.ok || !location.ok || !notes.ok) {
     return { ok: false, error: "Een van de tekstvelden is te lang." };
   }
+
+  // Velden die alleen de app kent. Stuurt de site ze niet mee, dan laten we
+  // de opgeslagen waarde staan in plaats van hem te wissen.
+  const keep: (keyof PlanningItemInput)[] = [];
+  const clientPhone = optionalText(raw.clientPhone, 40);
+  if (!clientPhone.ok) {
+    return { ok: false, error: "Ongeldig telefoonnummer." };
+  }
+  if (clientPhone.value && !/^[0-9+()\-\s.]{6,40}$/.test(clientPhone.value)) {
+    return { ok: false, error: "Ongeldig telefoonnummer." };
+  }
+  if (!("clientPhone" in raw)) keep.push("clientPhone");
+
+  let reminder: PlanningItemInput["reminder"];
+  if (raw.reminder !== undefined && raw.reminder !== null) {
+    if (!isPlanningReminder(raw.reminder)) {
+      return { ok: false, error: "Ongeldige herinnering." };
+    }
+    if (kind === "afspraak" && raw.reminder !== "geen") reminder = raw.reminder;
+  }
+  if (!("reminder" in raw)) keep.push("reminder");
 
   if (typeof raw.startDate !== "string" || !isValidDate(raw.startDate)) {
     return { ok: false, error: "Kies een geldige datum." };
@@ -148,7 +177,10 @@ export function parseItemInput(
       endTime,
       people,
       notes: notes.value,
+      clientPhone: clientPhone.value,
+      reminder,
     },
+    keep,
   };
 }
 
@@ -167,13 +199,19 @@ export function keepResponsesOf(
 
 // Mongo slaat undefined-velden niet netjes weg bij $set; daarom splitsen we
 // in te zetten en te verwijderen velden.
-export function toUpdate(input: PlanningItemInput) {
+export function toUpdate(
+  input: PlanningItemInput,
+  keep: (keyof PlanningItemInput)[] = []
+) {
   const set: Record<string, unknown> = {
     lastDate: input.endDate ?? input.startDate,
     updatedAt: new Date(),
   };
   const unset: Record<string, ""> = {};
   for (const [key, value] of Object.entries(input)) {
+    if (value === undefined && keep.includes(key as keyof PlanningItemInput)) {
+      continue;
+    }
     if (value === undefined) unset[key] = "";
     else set[key] = value;
   }

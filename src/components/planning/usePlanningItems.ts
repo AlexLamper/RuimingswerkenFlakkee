@@ -9,6 +9,15 @@ import type {
 } from "@/data/planning";
 import { todayIso } from "@/lib/planning-dates";
 
+function actorHeader(): Record<string, string> {
+  try {
+    const person = window.localStorage.getItem("planning_person");
+    return person ? { "X-Planning-Person": person } : {};
+  } catch {
+    return {};
+  }
+}
+
 export type SaveState = "idle" | "saving" | "saved" | "error";
 
 // Uitkomst van een actie vanuit het formulier: bij een fout de melding.
@@ -93,7 +102,11 @@ export function usePlanningItems(onLoggedOut: () => void) {
       try {
         const response = await fetch(url, {
           ...init,
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            // Wie de wijziging doet; die krijgt zelf geen pushmelding.
+            ...actorHeader(),
+          },
         });
         if (response.status === 401) {
           onLoggedOut();

@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { isPlanningPerson, type PlanningPerson } from "@/data/planning";
 
 export const PLANNING_COOKIE = "planning_session";
 // 30 dagen; daarna moet de code opnieuw ingevoerd worden.
@@ -36,10 +37,30 @@ export function verifyPassword(input: string): boolean {
   return safeEqual(input, password);
 }
 
+// Haalt het token uit "Authorization: Bearer <token>" (de app).
+export function bearerToken(authorization: string | null): string | null {
+  if (!authorization) return null;
+  const match = /^Bearer\s+(.+)$/i.exec(authorization.trim());
+  return match ? match[1].trim() : null;
+}
+
+// Toegang via de cookie (site) of via een Bearer-token (RF Team-app). Beide
+// gebruiken hetzelfde token, afgeleid van de teamcode.
 export async function hasPlanningAccess(): Promise<boolean> {
   if (!getPassword()) return false;
+  const expected = sessionToken();
+  const headerStore = await headers();
+  const bearer = bearerToken(headerStore.get("authorization"));
+  if (bearer) return safeEqual(bearer, expected);
   const cookieStore = await cookies();
   const token = cookieStore.get(PLANNING_COOKIE)?.value;
   if (!token) return false;
-  return safeEqual(token, sessionToken());
+  return safeEqual(token, expected);
+}
+
+// Wie de wijziging doet (header "X-Planning-Person"); zo sturen we geen
+// melding naar degene die zelf iets aanmaakt of aanpast.
+export async function planningActor(): Promise<PlanningPerson | null> {
+  const value = (await headers()).get("x-planning-person");
+  return isPlanningPerson(value) ? value : null;
 }
