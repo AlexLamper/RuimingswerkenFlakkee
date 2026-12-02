@@ -16,11 +16,16 @@ import {
 
 const COLLECTION = "planning_availability";
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const NOTE_MAX = 200;
 
 type AvailabilityDoc = {
   person: string;
   date: string; // YYYY-MM-DD
   status: AvailabilityStatus;
+  from?: string; // HH:MM, optioneel: alleen beschikbaar van-tot
+  to?: string;
+  note?: string;
   updatedAt: Date;
 };
 
@@ -52,7 +57,7 @@ export async function GET(request: Request) {
       .collection<AvailabilityDoc>(COLLECTION)
       .find(
         { date: { $gte: from, $lte: to } },
-        { projection: { _id: 0, person: 1, date: 1, status: 1 } }
+        { projection: { _id: 0, person: 1, date: 1, status: 1, from: 1, to: 1, note: 1 } }
       )
       .toArray();
     return NextResponse.json({ entries: docs });
@@ -65,8 +70,10 @@ export async function GET(request: Request) {
 // PUT /api/planning/availability
 // Body: { person, date: "YYYY-MM-DD" (of dates: [...] voor meerdere dagen),
 //         status: "beschikbaar" | "ochtend" | "avond" | "niet-beschikbaar"
-//                 | "onbekend" | null }
-// status null wist de invulling voor die dag. Zondagen in `dates` worden
+//                 | "onbekend" | null,
+//         from?: "HH:MM" | null, to?: "HH:MM" | null, note?: string | null }
+// status null wist de invulling voor die dag. from/to/note zijn optioneel en
+// worden alleen aangepast als ze in de body staan (de site stuurt ze niet). Zondagen in `dates` worden
 // overgeslagen.
 export async function PUT(request: Request) {
   if (!(await hasPlanningAccess())) return unauthorized();
@@ -78,12 +85,43 @@ export async function PUT(request: Request) {
     return badRequest();
   }
 
-  const { person, date, dates, status } = (body ?? {}) as {
+  const raw = (body ?? {}) as Record<string, unknown>;
+  const { person, date, dates, status } = raw as {
     person?: unknown;
     date?: unknown;
     dates?: unknown;
     status?: unknown;
   };
+
+  // Optionele tijd (van-tot) en notitie.
+  const extraSet: { from?: string; to?: string; note?: string } = {};
+  const extraUnset: Record<string, ""> = {};
+  const hasTime = "from" in raw || "to" in raw;
+  if (hasTime) {
+    const from = raw.from ?? null;
+    const to = raw.to ?? null;
+    if (from === null && to === null) {
+      extraUnset.from = "";
+      extraUnset.to = "";
+    } else if (
+      typeof from === "string" &&
+      typeof to === "string" &&
+      TIME_RE.test(from) &&
+      TIME_RE.test(to) &&
+      from < to
+    ) {
+      extraSet.from = from;
+      extraSet.to = to;
+    } else {
+      return badRequest("Ongeldige tijd. De eindtijd moet na de begintijd liggen.");
+    }
+  }
+  if ("note" in raw) {
+    const note = typeof raw.note === "string" ? raw.note.trim().slice(0, NOTE_MAX) : null;
+    if (raw.note !== null && typeof raw.note !== "string") return badRequest();
+    if (note) extraSet.note = note;
+    else extraUnset.note = "";
+  }
 
   const isSunday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay() === 0;
   let targets: string[];
@@ -122,7 +160,10 @@ export async function PUT(request: Request) {
         targets.map((d) => ({
           updateOne: {
             filter: { person, date: d },
-            update: { $set: { status, updatedAt: new Date() } },
+            update: {
+              $set: { status, ...extraSet, updatedAt: new Date() },
+              ...(Object.keys(extraUnset).length ? { $unset: extraUnset } : {}),
+            },
             upsert: true,
           },
         }))

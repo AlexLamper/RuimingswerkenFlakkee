@@ -28,7 +28,18 @@ type Entry = {
   person: PlanningPerson;
   date: string;
   status: AvailabilityStatus;
+  from?: string;
+  to?: string;
+  note?: string;
 };
+
+// Extra uit de app: "alleen van 09:00 tot 11:00" en/of een notitie.
+function detailText(entry: { from?: string; to?: string; note?: string } | undefined): string {
+  if (!entry) return "";
+  return [entry.from && entry.to ? `${entry.from} - ${entry.to}` : "", entry.note ?? ""]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -127,6 +138,7 @@ export function PlanningAgenda({
   const [entries, setEntries] = useState<Map<string, AvailabilityStatus>>(
     new Map()
   );
+  const [details, setDetails] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -154,10 +166,14 @@ export function PlanningAgenda({
         return;
       }
       const map = new Map<string, AvailabilityStatus>();
+      const extra = new Map<string, string>();
       for (const entry of (data?.entries ?? []) as Entry[]) {
         map.set(`${entry.person}|${entry.date}`, entry.status);
+        const text = detailText(entry);
+        if (text) extra.set(`${entry.person}|${entry.date}`, text);
       }
       setEntries(map);
+      setDetails(extra);
     } catch {
       setError("Planning laden mislukt. Controleer je verbinding.");
     } finally {
@@ -414,8 +430,19 @@ export function PlanningAgenda({
                       const base =
                         "mx-auto flex h-9 w-11 items-center justify-center rounded-md text-xs font-bold transition sm:h-7 sm:w-9";
                       const look = statusLook(status);
+                      const detail = details.get(`${name}|${day.iso}`);
                       return (
-                        <td key={name} className="px-2 py-1.5 text-center">
+                        <td
+                          key={name}
+                          className="relative px-2 py-1.5 text-center"
+                          title={detail ? `${name}: ${detail}` : undefined}
+                        >
+                          {detail && (
+                            <span
+                              aria-label={`Let op: ${detail}`}
+                              className="absolute right-1.5 top-1 h-2 w-2 rounded-full bg-navy-700"
+                            />
+                          )}
                           {isOwn ? (
                             <button
                               type="button"

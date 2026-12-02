@@ -120,6 +120,7 @@ export async function PATCH(request: Request, { params }: Context) {
     person?: unknown;
     response?: unknown;
     done?: unknown;
+    join?: unknown;
   };
 
   if (typeof body.done === "boolean") {
@@ -137,6 +138,28 @@ export async function PATCH(request: Request, { params }: Context) {
       return NextResponse.json({ ok: true, item: toPlanningItem(doc) });
     } catch (error) {
       console.error("Afronden opslaan mislukt:", error);
+      return serverError("Opslaan in de database mislukt. Probeer het opnieuw.");
+    }
+  }
+
+  // { person, join: true }: jezelf aanmelden voor een klus of afspraak (vooral
+  // voor klussen waar nog niemand is ingedeeld). Zet je erbij met "ja".
+  if (body.join === true) {
+    if (!isPlanningPerson(body.person)) return badRequest();
+    if (!isDatabaseConfigured()) return databaseUnavailable();
+    try {
+      const doc = await (await itemsCollection()).findOneAndUpdate(
+        { _id },
+        {
+          $addToSet: { people: body.person },
+          $set: { [`responses.${body.person}`]: "ja", updatedAt: new Date() },
+        },
+        { returnDocument: "after" }
+      );
+      if (!doc) return notFound("Dit item bestaat niet meer.");
+      return NextResponse.json({ ok: true, item: toPlanningItem(doc) });
+    } catch (error) {
+      console.error("Aanmelden opslaan mislukt:", error);
       return serverError("Opslaan in de database mislukt. Probeer het opnieuw.");
     }
   }

@@ -48,3 +48,5 @@ next-env.d.ts.bak
 /public/kleding-designs/
 /public/1b-voorkant.png
 /public/zip-trui.png
+
+.vercel
