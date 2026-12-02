@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Check,
   ChevronLeft,
+  CircleHelp,
   ChevronRight,
   Loader2,
   Sunrise,
@@ -36,7 +37,8 @@ function monthKey(year: number, month: number): string {
 }
 
 // Cyclus bij klikken:
-// leeg → beschikbaar → alleen ochtend → alleen avond → niet beschikbaar → leeg.
+// leeg → beschikbaar → alleen ochtend → alleen avond → niet beschikbaar →
+// nog niet bekend → leeg.
 function nextStatus(
   current: AvailabilityStatus | undefined
 ): AvailabilityStatus | null {
@@ -49,6 +51,8 @@ function nextStatus(
       return "avond";
     case "avond":
       return "niet-beschikbaar";
+    case "niet-beschikbaar":
+      return "onbekend";
     default:
       return null;
   }
@@ -65,6 +69,8 @@ function statusLook(status: AvailabilityStatus | undefined): string {
       return "bg-violet-100 text-violet-700";
     case "niet-beschikbaar":
       return "bg-red-100 text-red-600";
+    case "onbekend":
+      return "bg-steel-200 text-steel-500";
     default:
       return "bg-steel-100 text-steel-300";
   }
@@ -81,6 +87,8 @@ function statusText(status: AvailabilityStatus | undefined): string {
       return "alleen 's avonds beschikbaar";
     case "niet-beschikbaar":
       return "niet beschikbaar";
+    case "onbekend":
+      return "nog niet bekend";
     default:
       return "nog niet ingevuld";
   }
@@ -97,6 +105,8 @@ function StatusIcon({ status }: { status: AvailabilityStatus | undefined }) {
       return <Sunset className="h-4 w-4" aria-hidden />;
     case "niet-beschikbaar":
       return <X className="h-4 w-4" aria-hidden />;
+    case "onbekend":
+      return <CircleHelp className="h-4 w-4" aria-hidden />;
     default:
       return <span aria-hidden>·</span>;
   }
@@ -474,6 +484,12 @@ export function PlanningAgenda({
             <X className="h-3 w-3" aria-hidden />
           </span>
           Niet beschikbaar
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="flex h-5 w-6 items-center justify-center rounded bg-steel-200 text-steel-500">
+            <CircleHelp className="h-3 w-3" aria-hidden />
+          </span>
+          Nog niet bekend
         </span>
         <span className="flex items-center gap-1.5">
           <span className="flex h-5 w-6 items-center justify-center rounded bg-steel-100 text-steel-400">

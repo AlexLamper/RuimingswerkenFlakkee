@@ -75,7 +75,7 @@ export function dayLabel(iso: string, today: string): string {
   return formatDay(iso);
 }
 
-// "di 7 okt" of "ma 6 – wo 8 okt"
+// "di 7 okt" of "ma 6 - wo 8 okt"
 export function formatRange(start: string, end?: string): string {
   if (!end || end === start) return formatDay(start);
   const a = fromIso(start);
@@ -84,13 +84,13 @@ export function formatRange(start: string, end?: string): string {
     a.getMonth() === b.getMonth()
       ? `${WEEKDAY_SHORT[a.getDay()]} ${a.getDate()}`
       : formatDay(start);
-  return `${left} – ${formatDay(end)}`;
+  return `${left} - ${formatDay(end)}`;
 }
 
-// "08:00 – 12:00", "vanaf 08:00" of "" zonder tijd.
+// "08:00 - 12:00", "vanaf 08:00" of "" zonder tijd.
 export function formatTime(start?: string, end?: string): string {
   if (!start) return "";
-  return end ? `${start} – ${end}` : `vanaf ${start}`;
+  return end ? `${start} - ${end}` : `vanaf ${start}`;
 }
 
 // Maandag van de week waarin iso valt.
