@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { AppDownload } from "@/components/planning/AppDownload";
 
 export const metadata: Metadata = {
-  title: "RF Team-app",
+  title: "Team-app",
   robots: { index: false, follow: false },
 };
 
@@ -12,7 +12,7 @@ export default function AppPage() {
     <>
       <PageHeader
         eyebrow="Intern"
-        title="RF Team-app"
+        title="Team-app"
         intro="De planning op je telefoon. Alleen voor het team."
       />
       <section className="bg-steel-50">

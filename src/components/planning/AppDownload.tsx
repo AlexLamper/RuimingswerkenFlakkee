@@ -44,14 +44,14 @@ export function AppDownload() {
           <li>Open deze pagina op je Android-telefoon.</li>
           <li>Tik op de knop hieronder en open het bestand.</li>
           <li>Vraagt je telefoon om toestemming voor &quot;onbekende apps&quot;? Sta het toe voor je browser.</li>
-          <li>Open RF Team, kies je naam en vul de teamcode in.</li>
+          <li>Open de app Ruimingswerken Flakkee, kies je naam en vul de teamcode in.</li>
         </ol>
         <a
           href="/app/rf-team.apk"
           className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-navy-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-navy-700"
         >
           <Download className="h-4 w-4" aria-hidden />
-          Download RF Team (Android)
+          Download de app (Android)
         </a>
         <p className="mt-3 text-xs text-steel-500">
           Een nieuwe versie installeer je op dezelfde manier, je gegevens blijven staan.

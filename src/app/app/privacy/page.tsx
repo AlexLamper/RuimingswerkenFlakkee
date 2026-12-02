@@ -2,18 +2,18 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/PageHeader";
 
 export const metadata: Metadata = {
-  title: "Privacy RF Team-app",
-  description: "Privacyverklaring van de RF Team-app van Ruimingswerken Flakkee.",
+  title: "Privacy team-app",
+  description: "Privacyverklaring van de team-app van Ruimingswerken Flakkee.",
 };
 
 export default function AppPrivacyPage() {
   return (
     <>
-      <PageHeader eyebrow="RF Team-app" title="Privacy" intro="Wat de app bewaart en waarom." />
+      <PageHeader eyebrow="Team-app" title="Privacy" intro="Wat de app bewaart en waarom." />
       <section className="bg-white">
         <div className="mx-auto max-w-3xl space-y-5 px-5 py-10 text-sm leading-relaxed text-steel-700 sm:px-6 sm:py-14">
           <p>
-            RF Team is een interne app voor het team van Ruimingswerken Flakkee. De app is alleen te
+            De Ruimingswerken Flakkee-app is een interne app voor het team van Ruimingswerken Flakkee. De app is alleen te
             gebruiken met de teamcode en toont de teamplanning: klussen, afspraken en beschikbaarheid.
           </p>
           <h2 className="pt-2 text-base font-bold text-navy-900">Welke gegevens</h2>
