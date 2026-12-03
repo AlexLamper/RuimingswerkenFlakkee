@@ -21,6 +21,10 @@ import type { AvailabilityStatus, PlanningPerson } from "@/data/planning";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+// De cron draait altijd op de echte planning; de demo-database krijgt nooit
+// meldingen (daar staan alleen verzonnen gegevens en testtoestellen).
+const SCOPE = "team" as const;
+
 // Elk uur aangeroepen door GitHub Actions (.github/workflows/planning-push.yml). Elke run bekijkt welke meldingen nu aan de
 // beurt zijn; het verzendlog voorkomt dubbele meldingen, dus vaker draaien
 // kan geen kwaad. Tijden in Europe/Amsterdam:
@@ -47,7 +51,7 @@ export async function GET(request: Request) {
 
   if (hour >= 18) {
     const end = `${nextMonthKey(today)}-31`;
-    const docs = await (await getDb())
+    const docs = await (await getDb(SCOPE))
       .collection<{ person: PlanningPerson; date: string; status: AvailabilityStatus }>("planning_availability")
       .find({ date: { $gte: today, $lte: end } })
       .toArray();
@@ -57,6 +61,7 @@ export async function GET(request: Request) {
       await count(
         "leeg",
         notifyPerson(t.person, emptyMessage(t.person, t.month), {
+          scope: SCOPE,
           setting: "notifyEmpty",
           dedupeKey: `leeg|${t.person}|${today}`,
           kind: "leeg",
@@ -67,6 +72,7 @@ export async function GET(request: Request) {
       await count(
         "onbekend",
         notifyPerson(t.person, unknownMessage(t.person, t.dates), {
+          scope: SCOPE,
           setting: "notifyEmpty",
           dedupeKey: `onbekend|${t.person}|${today}`,
           kind: "onbekend",
@@ -76,7 +82,7 @@ export async function GET(request: Request) {
   }
 
   const items = (
-    await (await itemsCollection())
+    await (await itemsCollection(SCOPE))
       .find({ lastDate: { $gte: today }, startDate: { $lte: addDays(today, 2) } })
       .toArray()
   ).map(toPlanningItem);
@@ -86,6 +92,7 @@ export async function GET(request: Request) {
       await count(
         "morgen",
         notifyPerson(person, dayBeforeMessage(item, tomorrow), {
+          scope: SCOPE,
           setting: "notifyDayBefore",
           dedupeKey: `morgen|${person}|${item.id}|${tomorrow}`,
           kind: "morgen",
@@ -101,6 +108,7 @@ export async function GET(request: Request) {
       await count(
         "herinnering",
         notifyPerson(person, reminderMessage(item, item.reminder), {
+          scope: SCOPE,
           dedupeKey: `herinnering|${person}|${item.id}|${item.reminder}|${item.startDate}`,
           kind: "herinnering",
         })

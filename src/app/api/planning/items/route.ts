@@ -1,5 +1,5 @@
 import { NextResponse, after } from "next/server";
-import { hasPlanningAccess, planningActor } from "@/lib/planning-auth";
+import { planningActor, planningScope } from "@/lib/planning-auth";
 import { notifyPeople } from "@/lib/planning-push";
 import { assignedMessage, diffItem } from "@/lib/planning-notify";
 import { isDatabaseConfigured } from "@/lib/mongodb";
@@ -23,7 +23,8 @@ import {
 // server. Met `to` alleen items die uiterlijk op die dag beginnen (voor
 // "Geweest" in de app). Met done=1 alleen afgeronde klussen.
 export async function GET(request: Request) {
-  if (!(await hasPlanningAccess())) return unauthorized();
+  const scope = await planningScope();
+  if (!scope) return unauthorized();
 
   const params = new URL(request.url).searchParams;
   const from = params.get("from") ?? "";
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
   if (params.get("done") === "1") filter.done = true;
 
   try {
-    const docs = await (await itemsCollection())
+    const docs = await (await itemsCollection(scope))
       .find(filter)
       .sort({ startDate: 1, startTime: 1, title: 1 })
       .limit(500)
@@ -53,7 +54,8 @@ export async function GET(request: Request) {
 // POST /api/planning/items
 // Body: PlanningItemInput (zie src/data/planning.ts).
 export async function POST(request: Request) {
-  if (!(await hasPlanningAccess())) return unauthorized();
+  const scope = await planningScope();
+  if (!scope) return unauthorized();
 
   let body: unknown;
   try {
@@ -81,13 +83,14 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await (await itemsCollection()).insertOne(doc);
+    const result = await (await itemsCollection(scope)).insertOne(doc);
     const item = toPlanningItem({ ...doc, _id: result.insertedId });
     // Meldingen na het antwoord versturen, zodat opslaan snel blijft.
     after(async () => {
       const { assigned } = diffItem(null, item, actor);
       if (assigned.length) {
         await notifyPeople(assigned, assignedMessage(item, actor), {
+          scope,
           setting: "notifyNew",
           kind: "nieuw",
         });

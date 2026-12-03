@@ -1,5 +1,5 @@
 import { NextResponse, after } from "next/server";
-import { hasPlanningAccess, planningActor } from "@/lib/planning-auth";
+import { planningActor, planningScope } from "@/lib/planning-auth";
 import { isDatabaseConfigured } from "@/lib/mongodb";
 import {
   badRequest,
@@ -35,12 +35,13 @@ async function readJson(request: Request): Promise<unknown | undefined> {
 
 // GET /api/planning/items/:id - één item (voor de app, bijv. na tik op een melding).
 export async function GET(_request: Request, { params }: Context) {
-  if (!(await hasPlanningAccess())) return unauthorized();
+  const scope = await planningScope();
+  if (!scope) return unauthorized();
   const _id = toObjectId((await params).id);
   if (!_id) return notFound();
   if (!isDatabaseConfigured()) return databaseUnavailable();
   try {
-    const doc = await (await itemsCollection()).findOne({ _id });
+    const doc = await (await itemsCollection(scope)).findOne({ _id });
     if (!doc) return notFound("Dit item bestaat niet meer.");
     return NextResponse.json({ item: toPlanningItem(doc) });
   } catch (error) {
@@ -53,7 +54,8 @@ export async function GET(_request: Request, { params }: Context) {
 // Antwoorden van mensen die niet meer ingedeeld of uitgenodigd zijn worden
 // gewist; de overige antwoorden blijven staan.
 export async function PUT(request: Request, { params }: Context) {
-  if (!(await hasPlanningAccess())) return unauthorized();
+  const scope = await planningScope();
+  if (!scope) return unauthorized();
 
   const _id = toObjectId((await params).id);
   if (!_id) return notFound();
@@ -72,7 +74,7 @@ export async function PUT(request: Request, { params }: Context) {
   if (input.kind === "klus") unset.reminder = "";
 
   try {
-    const collection = await itemsCollection();
+    const collection = await itemsCollection(scope);
     const before = await collection.findOne({ _id });
     if (!before) return notFound("Dit item bestaat niet meer.");
     const doc = await collection.findOneAndUpdate(
@@ -87,12 +89,14 @@ export async function PUT(request: Request, { params }: Context) {
       const change = diffItem(toPlanningItem(before), item, actor);
       if (change.assigned.length) {
         await notifyPeople(change.assigned, assignedMessage(item, actor), {
+          scope,
           setting: "notifyNew",
           kind: "nieuw",
         });
       }
       if (change.changed.length) {
         await notifyPeople(change.changed, changedMessage(item, actor, change.what), {
+          scope,
           setting: "notifyChanges",
           kind: "wijziging",
         });
@@ -111,7 +115,8 @@ export async function PUT(request: Request, { params }: Context) {
 //   zodat antwoorden van collega's die tegelijk reageren blijven staan.
 // - { done: true | false }: klus afgerond (of weer open).
 export async function PATCH(request: Request, { params }: Context) {
-  if (!(await hasPlanningAccess())) return unauthorized();
+  const scope = await planningScope();
+  if (!scope) return unauthorized();
 
   const _id = toObjectId((await params).id);
   if (!_id) return notFound();
@@ -129,7 +134,7 @@ export async function PATCH(request: Request, { params }: Context) {
       const update = body.done
         ? { $set: { done: true, doneAt: new Date().toISOString(), updatedAt: new Date() } }
         : { $unset: { done: "" as const, doneAt: "" as const }, $set: { updatedAt: new Date() } };
-      const doc = await (await itemsCollection()).findOneAndUpdate(
+      const doc = await (await itemsCollection(scope)).findOneAndUpdate(
         { _id, kind: "klus" },
         update,
         { returnDocument: "after" }
@@ -148,7 +153,7 @@ export async function PATCH(request: Request, { params }: Context) {
     if (!isPlanningPerson(body.person)) return badRequest();
     if (!isDatabaseConfigured()) return databaseUnavailable();
     try {
-      const doc = await (await itemsCollection()).findOneAndUpdate(
+      const doc = await (await itemsCollection(scope)).findOneAndUpdate(
         { _id },
         {
           $addToSet: { people: body.person },
@@ -175,7 +180,7 @@ export async function PATCH(request: Request, { params }: Context) {
 
   const field = `responses.${person}`;
   try {
-    const result = await (await itemsCollection()).updateOne(
+    const result = await (await itemsCollection(scope)).updateOne(
       { _id, people: person },
       response === null
         ? { $unset: { [field]: "" }, $set: { updatedAt: new Date() } }
@@ -193,14 +198,15 @@ export async function PATCH(request: Request, { params }: Context) {
 
 // DELETE /api/planning/items/:id
 export async function DELETE(_request: Request, { params }: Context) {
-  if (!(await hasPlanningAccess())) return unauthorized();
+  const scope = await planningScope();
+  if (!scope) return unauthorized();
 
   const _id = toObjectId((await params).id);
   if (!_id) return notFound();
   if (!isDatabaseConfigured()) return databaseUnavailable();
 
   try {
-    await (await itemsCollection()).deleteOne({ _id });
+    await (await itemsCollection(scope)).deleteOne({ _id });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Planning-item verwijderen mislukt:", error);

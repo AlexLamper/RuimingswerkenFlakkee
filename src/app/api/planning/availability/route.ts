@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasPlanningAccess } from "@/lib/planning-auth";
+import { planningScope } from "@/lib/planning-auth";
 import { getDb, isDatabaseConfigured } from "@/lib/mongodb";
 import {
   DATE_RE,
@@ -33,7 +33,8 @@ type AvailabilityDoc = {
 // of   /api/planning/availability?from=YYYY-MM-DD&to=YYYY-MM-DD (app: weken
 // die over een maandgrens lopen).
 export async function GET(request: Request) {
-  if (!(await hasPlanningAccess())) return unauthorized();
+  const scope = await planningScope();
+  if (!scope) return unauthorized();
 
   const params = new URL(request.url).searchParams;
   const month = params.get("month") ?? "";
@@ -52,7 +53,7 @@ export async function GET(request: Request) {
   if (!isDatabaseConfigured()) return databaseUnavailable();
 
   try {
-    const db = await getDb();
+    const db = await getDb(scope);
     const docs = await db
       .collection<AvailabilityDoc>(COLLECTION)
       .find(
@@ -76,7 +77,8 @@ export async function GET(request: Request) {
 // worden alleen aangepast als ze in de body staan (de site stuurt ze niet). Zondagen in `dates` worden
 // overgeslagen.
 export async function PUT(request: Request) {
-  if (!(await hasPlanningAccess())) return unauthorized();
+  const scope = await planningScope();
+  if (!scope) return unauthorized();
 
   let body: unknown;
   try {
@@ -151,7 +153,7 @@ export async function PUT(request: Request) {
   if (!isDatabaseConfigured()) return databaseUnavailable();
 
   try {
-    const collection = (await getDb()).collection<AvailabilityDoc>(COLLECTION);
+    const collection = (await getDb(scope)).collection<AvailabilityDoc>(COLLECTION);
     if (targets.length === 0) return NextResponse.json({ ok: true });
     if (status === null) {
       await collection.deleteMany({ person, date: { $in: targets } });

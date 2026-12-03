@@ -21,7 +21,14 @@ import {
 } from "@/lib/planning-notify";
 import { isAvailabilityStatus, type PlanningItem } from "@/data/planning";
 import { parseItemInput } from "@/lib/planning-items";
-import { bearerToken } from "@/lib/planning-auth";
+import {
+  bearerToken,
+  isDemoConfigured,
+  sessionToken,
+  verifyLogin,
+  verifyPassword,
+} from "@/lib/planning-auth";
+import { databaseName } from "@/lib/mongodb";
 import { formatRange } from "@/lib/planning-dates";
 
 function klus(p: Partial<PlanningItem>): PlanningItem {
@@ -214,4 +221,64 @@ test("Bearer-token uit de header", () => {
 test("datumbereik met gewoon streepje", () => {
   assert.equal(formatRange("2026-12-14", "2026-12-16"), "ma 14 - wo 16 dec");
   assert.equal(placeOf("Molendijk 14, Den Bommel"), "Den Bommel");
+});
+
+// --- Demo-account (App Review) ---------------------------------------------
+// De demo moet strikt gescheiden zijn van de echte planning: een andere
+// database en een token dat nooit als teamtoken geldt.
+
+function withEnv(env: Record<string, string | undefined>, fn: () => void) {
+  const before = { ...process.env };
+  // Let op: process.env.X = undefined zet de string "undefined", dus een
+  // sleutel die weg moet, verwijderen we echt.
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  try {
+    fn();
+  } finally {
+    for (const key of Object.keys(env)) delete process.env[key];
+    Object.assign(process.env, before);
+  }
+}
+
+test("demo-code geeft scope demo, teamcode geeft scope team", () => {
+  withEnv({ PLANNING_PASSWORD: "echt-geheim", PLANNING_DEMO_PASSWORD: "demo-1234" }, () => {
+    assert.equal(verifyLogin("echt-geheim"), "team");
+    assert.equal(verifyLogin("demo-1234"), "demo");
+    assert.equal(verifyLogin("iets-anders"), null);
+    // verifyPassword blijft "alleen de echte teamcode".
+    assert.equal(verifyPassword("demo-1234"), false);
+    assert.equal(verifyPassword("echt-geheim"), true);
+  });
+});
+
+test("demo-token is niet gelijk aan het teamtoken", () => {
+  withEnv({ PLANNING_PASSWORD: "echt-geheim", PLANNING_DEMO_PASSWORD: "demo-1234" }, () => {
+    assert.notEqual(sessionToken("team"), sessionToken("demo"));
+  });
+});
+
+test("zonder demo-code is er geen demo", () => {
+  withEnv({ PLANNING_PASSWORD: "echt-geheim", PLANNING_DEMO_PASSWORD: undefined }, () => {
+    assert.equal(isDemoConfigured(), false);
+    assert.equal(verifyLogin("demo-1234"), null);
+  });
+});
+
+test("demo-code gelijk aan de teamcode schakelt de demo uit", () => {
+  withEnv({ PLANNING_PASSWORD: "zelfde", PLANNING_DEMO_PASSWORD: "zelfde" }, () => {
+    assert.equal(isDemoConfigured(), false);
+    // De code blijft de echte teamcode, niet de demo.
+    assert.equal(verifyLogin("zelfde"), "team");
+  });
+});
+
+test("demo gebruikt een eigen database", () => {
+  withEnv({ MONGODB_DB: "ruimingswerken" }, () => {
+    assert.equal(databaseName("team"), "ruimingswerken");
+    assert.equal(databaseName("demo"), "ruimingswerken_demo");
+    assert.notEqual(databaseName("team"), databaseName("demo"));
+  });
 });

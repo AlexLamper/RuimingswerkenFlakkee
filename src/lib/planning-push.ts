@@ -6,6 +6,7 @@ import {
   type NotifySettings,
 } from "@/lib/planning-notify";
 import { type PlanningPerson } from "@/data/planning";
+import type { PlanningScope } from "@/lib/planning-auth";
 
 // Opslag rond pushmeldingen: toestellen, meldingsinstellingen en een log om
 // dubbele meldingen te voorkomen.
@@ -21,24 +22,27 @@ export type SettingsDoc = NotifySettings & { person: PlanningPerson; updatedAt: 
 
 type LogDoc = { key: string; person: PlanningPerson; kind: string; sentAt: Date };
 
-export async function devicesCollection() {
-  return (await getDb()).collection<DeviceDoc>("planning_devices");
+export async function devicesCollection(scope: PlanningScope) {
+  return (await getDb(scope)).collection<DeviceDoc>("planning_devices");
 }
 
-export async function settingsCollection() {
-  return (await getDb()).collection<SettingsDoc>("planning_settings");
+export async function settingsCollection(scope: PlanningScope) {
+  return (await getDb(scope)).collection<SettingsDoc>("planning_settings");
 }
 
-async function logCollection() {
-  const col = (await getDb()).collection<LogDoc>("planning_push_log");
+async function logCollection(scope: PlanningScope) {
+  const col = (await getDb(scope)).collection<LogDoc>("planning_push_log");
   await col.createIndex({ key: 1 }, { unique: true }).catch(() => {});
   // Na 60 dagen mag het log weg.
   await col.createIndex({ sentAt: 1 }, { expireAfterSeconds: 60 * 86400 }).catch(() => {});
   return col;
 }
 
-export async function getSettings(person: PlanningPerson): Promise<NotifySettings> {
-  const doc = await (await settingsCollection()).findOne({ person });
+export async function getSettings(
+  person: PlanningPerson,
+  scope: PlanningScope
+): Promise<NotifySettings> {
+  const doc = await (await settingsCollection(scope)).findOne({ person });
   return {
     notifyEmpty: doc?.notifyEmpty ?? DEFAULT_SETTINGS.notifyEmpty,
     notifyNew: doc?.notifyNew ?? DEFAULT_SETTINGS.notifyNew,
@@ -47,8 +51,10 @@ export async function getSettings(person: PlanningPerson): Promise<NotifySetting
   };
 }
 
-export async function getAllSettings(): Promise<Map<PlanningPerson, NotifySettings>> {
-  const docs = await (await settingsCollection()).find({}).toArray();
+export async function getAllSettings(
+  scope: PlanningScope
+): Promise<Map<PlanningPerson, NotifySettings>> {
+  const docs = await (await settingsCollection(scope)).find({}).toArray();
   const map = new Map<PlanningPerson, NotifySettings>();
   for (const d of docs) {
     map.set(d.person, {
@@ -69,19 +75,24 @@ export async function getAllSettings(): Promise<Map<PlanningPerson, NotifySettin
 export async function notifyPerson(
   person: PlanningPerson,
   msg: Message,
-  opts: { setting?: keyof NotifySettings; dedupeKey?: string; kind?: string } = {}
+  opts: {
+    scope: PlanningScope;
+    setting?: keyof NotifySettings;
+    dedupeKey?: string;
+    kind?: string;
+  }
 ): Promise<boolean> {
   if (!isDatabaseConfigured()) return false;
   if (opts.setting) {
-    const settings = await getSettings(person);
+    const settings = await getSettings(person, opts.scope);
     if (!settings[opts.setting]) return false;
   }
-  const devices = await (await devicesCollection()).find({ person }).toArray();
+  const devices = await (await devicesCollection(opts.scope)).find({ person }).toArray();
   if (!devices.length) return false;
 
   if (opts.dedupeKey) {
     try {
-      await (await logCollection()).insertOne({
+      await (await logCollection(opts.scope)).insertOne({
         key: opts.dedupeKey,
         person,
         kind: opts.kind ?? "push",
@@ -97,7 +108,7 @@ export async function notifyPerson(
     msg
   );
   if (dead.length) {
-    await (await devicesCollection()).deleteMany({ token: { $in: dead } });
+    await (await devicesCollection(opts.scope)).deleteMany({ token: { $in: dead } });
   }
   return true;
 }
@@ -105,7 +116,7 @@ export async function notifyPerson(
 export async function notifyPeople(
   people: PlanningPerson[],
   msg: Message,
-  opts: { setting?: keyof NotifySettings; kind?: string } = {}
+  opts: { scope: PlanningScope; setting?: keyof NotifySettings; kind?: string }
 ): Promise<void> {
   await Promise.all(
     people.map((p) => notifyPerson(p, msg, opts).catch((e) => console.error("Push mislukt:", e)))

@@ -3,7 +3,7 @@ import {
   PLANNING_COOKIE,
   PLANNING_COOKIE_MAX_AGE,
   sessionToken,
-  verifyPassword,
+  verifyLogin,
 } from "@/lib/planning-auth";
 
 export async function POST(request: Request) {
@@ -19,7 +19,8 @@ export async function POST(request: Request) {
     // Ongeldige JSON valt door naar de foutmelding hieronder.
   }
 
-  if (!password || !verifyPassword(password)) {
+  const scope = password ? verifyLogin(password) : null;
+  if (!scope) {
     // Kleine vertraging maakt brute-forcen onaantrekkelijk.
     await new Promise((resolve) => setTimeout(resolve, 750));
     return NextResponse.json(
@@ -28,10 +29,11 @@ export async function POST(request: Request) {
     );
   }
 
+  const token = sessionToken(scope);
   const response = NextResponse.json(
-    wantsToken ? { ok: true, token: sessionToken() } : { ok: true }
+    wantsToken ? { ok: true, token, demo: scope === "demo" } : { ok: true }
   );
-  response.cookies.set(PLANNING_COOKIE, sessionToken(), {
+  response.cookies.set(PLANNING_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",

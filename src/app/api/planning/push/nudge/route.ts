@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasPlanningAccess, planningActor } from "@/lib/planning-auth";
+import { planningActor, planningScope } from "@/lib/planning-auth";
 import { isDatabaseConfigured } from "@/lib/mongodb";
 import { badRequest, databaseUnavailable, serverError, unauthorized } from "@/lib/planning-api";
 import { notifyPerson } from "@/lib/planning-push";
@@ -11,7 +11,8 @@ const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 // POST /api/planning/push/nudge  Body: { person, month?: "YYYY-MM" }
 // "Nu porren": stuurt direct een beschikbaarheidsherinnering naar één persoon.
 export async function POST(request: Request) {
-  if (!(await hasPlanningAccess())) return unauthorized();
+  const scope = await planningScope();
+  if (!scope) return unauthorized();
   let body: Record<string, unknown> = {};
   try {
     body = ((await request.json()) ?? {}) as Record<string, unknown>;
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
   const from = await planningActor();
   const target = (month as string | undefined) ?? amsterdamParts(new Date()).date.slice(0, 7);
   try {
-    const sent = await notifyPerson(person, nudgeMessage(person, from, target), { kind: "porren" });
+    const sent = await notifyPerson(person, nudgeMessage(person, from, target), { scope, kind: "porren" });
     return NextResponse.json({
       ok: true,
       sent,

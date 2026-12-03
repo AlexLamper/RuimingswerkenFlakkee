@@ -1,5 +1,6 @@
 import { ObjectId, type WithId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import type { PlanningScope } from "@/lib/planning-auth";
 import { DATE_RE, TIME_RE } from "@/lib/planning-api";
 import {
   isPlanningItemKind,
@@ -21,8 +22,8 @@ export type PlanningItemDoc = Omit<PlanningItem, "id"> & {
   updatedAt: Date;
 };
 
-export async function itemsCollection() {
-  return (await getDb()).collection<PlanningItemDoc>(COLLECTION);
+export async function itemsCollection(scope: PlanningScope) {
+  return (await getDb(scope)).collection<PlanningItemDoc>(COLLECTION);
 }
 
 export function toObjectId(id: string): ObjectId | null {

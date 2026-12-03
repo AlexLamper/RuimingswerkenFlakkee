@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasPlanningAccess } from "@/lib/planning-auth";
+import { planningScope } from "@/lib/planning-auth";
 import { getDb, isDatabaseConfigured } from "@/lib/mongodb";
 import { DATE_RE, badRequest, databaseUnavailable, serverError, unauthorized } from "@/lib/planning-api";
 import { itemsCollection, toPlanningItem } from "@/lib/planning-items";
@@ -12,7 +12,8 @@ import { appPeopleOrder, type AvailabilityStatus, type PlanningPerson } from "@/
 // beschikbaarheid op die dag en `picked`: de N laagste scores die dan kunnen.
 // `month` per persoon: klussen en uren in de lopende maand (profiel).
 export async function GET(request: Request) {
-  if (!(await hasPlanningAccess())) return unauthorized();
+  const scope = await planningScope();
+  if (!scope) return unauthorized();
   const params = new URL(request.url).searchParams;
   const today = params.get("today") ?? "";
   const date = params.get("date");
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
   try {
     const monthStart = `${today.slice(0, 7)}-01`;
     const from = [addDays(today, -(ROTATION_DAYS - 1)), monthStart].sort()[0];
-    const docs = await (await itemsCollection())
+    const docs = await (await itemsCollection(scope))
       .find({ kind: "klus", lastDate: { $gte: from }, startDate: { $lte: `${today.slice(0, 7)}-31` } })
       .toArray();
     const items = docs.map(toPlanningItem);
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
     let availability: Partial<Record<PlanningPerson, AvailabilityStatus>> | undefined;
     let picked: PlanningPerson[] | undefined;
     if (date) {
-      const entries = await (await getDb())
+      const entries = await (await getDb(scope))
         .collection<{ person: PlanningPerson; date: string; status: AvailabilityStatus }>("planning_availability")
         .find({ date })
         .toArray();

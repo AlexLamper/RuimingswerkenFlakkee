@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasPlanningAccess } from "@/lib/planning-auth";
+import { planningScope } from "@/lib/planning-auth";
 import { isDatabaseConfigured } from "@/lib/mongodb";
 import { badRequest, databaseUnavailable, serverError, unauthorized } from "@/lib/planning-api";
 import { devicesCollection } from "@/lib/planning-push";
@@ -21,14 +21,15 @@ function validToken(value: unknown): value is string {
 // Body: { person, token, platform: "ios" | "android" }
 // Meerdere toestellen per persoon mogen; een token hoort altijd bij één persoon.
 export async function POST(request: Request) {
-  if (!(await hasPlanningAccess())) return unauthorized();
+  const scope = await planningScope();
+  if (!scope) return unauthorized();
   const { person, token, platform } = await readBody(request);
   if (!isPlanningPerson(person) || !validToken(token) || (platform !== "ios" && platform !== "android")) {
     return badRequest();
   }
   if (!isDatabaseConfigured()) return databaseUnavailable();
   try {
-    await (await devicesCollection()).updateOne(
+    await (await devicesCollection(scope)).updateOne(
       { token },
       { $set: { person, token, platform, updatedAt: new Date() } },
       { upsert: true }
@@ -43,12 +44,13 @@ export async function POST(request: Request) {
 // DELETE /api/planning/push/register  Body: { token }
 // Bij uitloggen of wisselen van persoon.
 export async function DELETE(request: Request) {
-  if (!(await hasPlanningAccess())) return unauthorized();
+  const scope = await planningScope();
+  if (!scope) return unauthorized();
   const { token } = await readBody(request);
   if (!validToken(token)) return badRequest();
   if (!isDatabaseConfigured()) return databaseUnavailable();
   try {
-    await (await devicesCollection()).deleteMany({ token });
+    await (await devicesCollection(scope)).deleteMany({ token });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Push-token verwijderen mislukt:", error);
