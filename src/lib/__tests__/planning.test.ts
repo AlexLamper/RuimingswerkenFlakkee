@@ -282,3 +282,50 @@ test("demo gebruikt een eigen database", () => {
     assert.notEqual(databaseName("team"), databaseName("demo"));
   });
 });
+
+// --- "Vraag het de planning" (AI) ---------------------------------------
+import { buildPlanningContext, cleanAnswer, longDate, parseAskInput } from "@/lib/planning-ask";
+
+test("ask: overzicht per dag groepeert wie er kan", () => {
+  const items: PlanningItem[] = [
+    {
+      id: "1",
+      kind: "klus",
+      title: "Woning ontruimen",
+      location: "Kerkstraat 1, Middelharnis",
+      startDate: "2026-12-21",
+      endDate: "2026-12-22",
+      people: ["Derk"],
+      responses: { Derk: "ja" },
+    },
+  ];
+  const text = buildPlanningContext({
+    today: "2026-12-04",
+    from: "2026-12-19",
+    to: "2026-12-21",
+    availability: [
+      { person: "Alex", date: "2026-12-21", status: "beschikbaar" },
+      { person: "Derk", date: "2026-12-21", status: "beschikbaar" },
+      { person: "Niels", date: "2026-12-21", status: "ochtend", from: "08:00", to: "12:00" },
+      { person: "Jouke", date: "2026-12-21", status: "niet-beschikbaar", note: "tandarts" },
+    ],
+    items,
+  });
+  const line = text.split("\n").find((l) => l.startsWith("2026-12-21"))!;
+  assert.match(line, /maandag 21 december 2026/);
+  assert.match(line, /hele dag beschikbaar: Derk \(al ingepland: klus "Woning ontruimen"\), Alex/);
+  assert.match(line, /alleen 's ochtends: Niels \(08:00-12:00\)/);
+  assert.match(line, /niet beschikbaar: Jouke \(notitie: "tandarts"\)/);
+  assert.match(line, /niet ingevuld: Jason, Maarten/);
+  assert.match(text, /2026-12-20 zondag 20 december 2026: zondag/);
+  assert.match(text, /\[klus\] "Woning ontruimen" \| maandag 21 december 2026 t\/m dinsdag 22 december 2026/);
+});
+
+test("ask: invoer en antwoord opschonen", () => {
+  assert.equal(parseAskInput({ question: "  " }).ok, false);
+  assert.equal(parseAskInput({ question: "x".repeat(501) }).ok, false);
+  const ok = parseAskInput({ question: "Wie kan er?", history: [{ role: "system", content: "x" }, { role: "user", content: "hoi" }] });
+  assert.ok(ok.ok && ok.history.length === 1 && ok.question === "Wie kan er?");
+  assert.equal(cleanAnswer("**Alex** kan\n* Derk\n\n\n\nklaar"), "Alex kan\n- Derk\n\nklaar");
+  assert.equal(longDate("2026-12-21"), "maandag 21 december 2026");
+});
