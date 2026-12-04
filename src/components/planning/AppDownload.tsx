@@ -6,6 +6,12 @@ import { PlanningLogin } from "./PlanningLogin";
 
 type GateState = "loading" | "in" | "out";
 
+// De iPhone-app staat niet in de App Store (Apple: app voor één bedrijf),
+// maar wordt via TestFlight verspreid. Dit is de openbare link van de
+// TestFlight-groep "Team" (zie .github/workflows/testflight-team.yml in de app-repo).
+const TESTFLIGHT_LINK = "https://testflight.apple.com/join/bknkAHM9";
+const TESTFLIGHT_STORE = "https://apps.apple.com/app/testflight/id899247664";
+
 export function AppDownload() {
   const [state, setState] = useState<GateState>("loading");
 
@@ -62,13 +68,28 @@ export function AppDownload() {
           <Apple className="h-5 w-5" aria-hidden />
         </div>
         <h2 className="text-lg font-bold text-navy-900">iPhone</h2>
-        <p className="mt-3 text-sm leading-relaxed text-steel-600">
-          De iPhone-versie komt via de App Store (niet openbaar vindbaar). Je krijgt de link van Alex
-          zodra hij klaar is. Tot die tijd werkt de planning ook gewoon op{" "}
-          <a href="/planning" className="font-semibold text-navy-800 underline">
-            /planning
-          </a>
-          .
+        <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-steel-600">
+          <li>Open deze pagina op je iPhone.</li>
+          <li>
+            Installeer eerst de gratis app{" "}
+            <a href={TESTFLIGHT_STORE} className="font-semibold text-navy-800 underline">
+              TestFlight
+            </a>{" "}
+            van Apple.
+          </li>
+          <li>Tik op de knop hieronder en kies &quot;Accepteer&quot; en daarna &quot;Installeer&quot;.</li>
+          <li>Open de app Ruimingswerken Flakkee, kies je naam en vul de teamcode in.</li>
+        </ol>
+        <a
+          href={TESTFLIGHT_LINK}
+          className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-navy-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-navy-700"
+        >
+          <Apple className="h-4 w-4" aria-hidden />
+          Installeer de app (iPhone)
+        </a>
+        <p className="mt-3 text-xs text-steel-500">
+          Nieuwe versies krijg je vanzelf via TestFlight. Zegt de link &quot;Deze bèta accepteert geen
+          nieuwe testers&quot;? Dan keurt Apple de nieuwste versie nog goed; probeer het later opnieuw.
         </p>
       </div>
     </div>
